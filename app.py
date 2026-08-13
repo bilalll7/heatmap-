@@ -15,7 +15,7 @@ st.set_page_config(
 )
 
 st.title("🔊 Peta Kontur Kebisingan Pabrik (Isoline)")
-st.write("Visualisasi tingkat kebisingan dengan garis kontur batas zona (Isoline Plot).")
+st.write("Visualisasi tingkat kebisingan dengan garis kontur batas zona (Isoline Plot) dan warna kustom.")
 
 # ---------------------------------------------------------
 # 1. SIDEBAR - UPLOAD & KONFIGURASI
@@ -70,18 +70,18 @@ if uploaded_data is not None:
         )
 
         data_presets = {
-            "Leq (dBA) - A": {'A': 94.4, 'B': 95.7, 'C': 93.0, 'D': 97.5, 'E': 94.7, 'F': 93.9, 'G': 90.9},
-            "Leq (dBA) - B": {'A': 98.6, 'B': 100.9, 'C': 98.4, 'D': 101.7, 'E': 98.9, 'F': 94.6, 'G': 96.3},
-            "SPL 400 Hz (dB) - A": {'A': 87.8, 'B': 91.3, 'C': 88.1, 'D': 92.8, 'E': 88.5, 'F': 87.7, 'G': 85.6},
-            "SPL 400 Hz (dB) - B": {'A': 93.4, 'B': 96.5, 'C': 92.8, 'D': 96.0, 'E': 93.8, 'F': 91.0, 'G': 90.1},
-            "Leq Max (dBA) - A": {'A': 95.8, 'B': 100.2, 'C': 97.0, 'D': 102.6, 'E': 98.4, 'F': 94.6, 'G': 92.7},
-            "Leq Max (dBA) - B": {'A': 99.9, 'B': 103.3, 'C': 102.0, 'D': 106.0, 'E': 101.8, 'F': 96.5, 'G': 99.6},
+            "Leq (dBA) - A": {'A': 87.4, 'B': 89.7, 'C': 93.0, 'D': 91.5, 'E': 85.7, 'F': 83.9, 'G': 88.9},
+            "Leq (dBA) - B": {'A': 88.6, 'B': 90.9, 'C': 93.4, 'D': 91.7, 'E': 86.9, 'F': 84.6, 'G': 89.3},
+            "SPL 400 Hz (dB) - A": {'A': 85.8, 'B': 88.3, 'C': 91.1, 'D': 89.8, 'E': 84.5, 'F': 83.7, 'G': 86.6},
+            "SPL 400 Hz (dB) - B": {'A': 87.4, 'B': 89.5, 'C': 92.8, 'D': 90.0, 'E': 85.8, 'F': 84.0, 'G': 88.1},
+            "Leq Max (dBA) - A": {'A': 88.8, 'B': 91.2, 'C': 93.5, 'D': 92.6, 'E': 87.4, 'F': 84.6, 'G': 89.7},
+            "Leq Max (dBA) - B": {'A': 89.9, 'B': 92.3, 'C': 94.0, 'D': 93.0, 'E': 88.8, 'F': 85.5, 'G': 90.6},
         }
 
         selected_db_data = data_presets[preset_option]
 
         opacity = st.sidebar.slider("Transparansi Overlay", 0.1, 1.0, 0.65)
-        step_size = st.sidebar.slider("Jarak Antar Garis Batas (dB)", 0.5, 5.0, 1.0, 0.5)
+        step_size = st.sidebar.slider("Jarak Antar Garis Batas (dB)", 0.5, 2.0, 0.5, 0.5)
 
         x_pts, y_pts, z_pts, labels = [], [], [], []
         for code, db_val in selected_db_data.items():
@@ -92,14 +92,13 @@ if uploaded_data is not None:
                 labels.append(f"<b>{code}</b>: {db_val} dB")
 
         min_val = min(z_pts)
-        max_val = max(z_pts)
 
-        # Titik bantu batas luar
+        # Titik bantu batas luar (Ghost points untuk meratakan area luar)
         ghost_pts = [
-            {'x': 0.0,    'y': 0.0,   'db': min_val - 2.0},   
-            {'x': 0.0,    'y': 800.0, 'db': min_val - 2.0},   
-            {'x': 1000.0, 'y': 0.0,   'db': min_val - 2.0},   
-            {'x': 1000.0, 'y': 800.0, 'db': min_val - 2.0},   
+            {'x': 0.0,    'y': 0.0,   'db': 83.0},   
+            {'x': 0.0,    'y': 800.0, 'db': 83.0},   
+            {'x': 1000.0, 'y': 0.0,   'db': 83.0},   
+            {'x': 1000.0, 'y': 800.0, 'db': 83.0},   
         ]
         
         for gp in ghost_pts:
@@ -124,23 +123,46 @@ if uploaded_data is not None:
         grid_z = griddata(points, values, (grid_x, grid_y), method='linear')
 
         # ---------------------------------------------------------
-        # 4. MEMBUAT VISUALISASI CONTOUR PLOT
+        # 4. COLORSCALE KUSTOM KETENTUAN DOKUMEN GAMBAR
+        # ---------------------------------------------------------
+        # Skala:
+        # 83 - 83.5 : Ungu
+        # 83.5 - 84 : Hijau
+        # 85 - 86   : Kuning
+        # 87 - 89   : Kuning Tua / Emas
+        # 90        : Orange
+        # > 92      : Merah
+        vmin, vmax = 83.0, 93.0
+
+        custom_colorscale = [
+            [0.00, '#8A2BE2'], # 83.0 dB - Ungu
+            [0.10, '#00FF00'], # 84.0 dB - Hijau (83 - 84 dB)
+            [0.25, '#FFFF00'], # 85.5 dB - Kuning (85 - 86 dB)
+            [0.50, '#FFA500'], # 88.0 dB - Kuning Tua / Emas (87 - 89 dB)
+            [0.70, '#FF4500'], # 90.0 dB - Orange (90 dB)
+            [1.00, '#FF0000']  # 93.0 dB+ - Merah (> 92 dB)
+        ]
+
+        # ---------------------------------------------------------
+        # 5. VISUALISASI CONTOUR PLOT PLOTLY
         # ---------------------------------------------------------
         fig = go.Figure()
 
-        # Trace 1: Contour Plot dengan Garis Batas (Isoline)
+        # Trace 1: Contour Plot dengan Garis Batas & Warna Kustom
         fig.add_trace(go.Contour(
             z=grid_z,
             x=x_grid,
             y=y_grid,
             opacity=opacity,
-            colorscale='Jet', # Warna gradasi mirip gambar (Biru -> Hijau -> Kuning -> Merah)
+            colorscale=custom_colorscale,
+            zmin=vmin,
+            zmax=vmax,
             autocontour=False,
             contours=dict(
-                start=np.floor(min_val),
-                end=np.ceil(max_val),
+                start=83,
+                end=93,
                 size=step_size,
-                showlabels=True,  # Menampilkan angka nilai dB di sepanjang garis
+                showlabels=True,  # Menampilkan angka dB di sepanjang garis kontur
                 labelfont=dict(size=10, color='black')
             ),
             line=dict(
@@ -148,8 +170,12 @@ if uploaded_data is not None:
                 color='black',
                 width=1
             ),
-            colorbar=dict(title="Kebisingan (dB)"),
-            hovertemplate="<b>Batas Kontur</b><br>X: %{x:.0f} px<br>Y: %{y:.0f} px<br>Kebisingan: %{z:.1f} dB<extra></extra>"
+            colorbar=dict(
+                title="Kebisingan (dB)",
+                dtick=1,
+                tick0=83
+            ),
+            hovertemplate="<b>Zona Kontur</b><br>X: %{x:.0f} px<br>Y: %{y:.0f} px<br>Kebisingan: %{z:.1f} dB<extra></extra>"
         ))
 
         # Trace 2: Marker Titik Sensor
@@ -185,7 +211,7 @@ if uploaded_data is not None:
             )
 
         fig.update_layout(
-            title=f"Peta Kontur Batas Kebisingan - Sesi: {preset_option}",
+            title=f"Peta Kontur Kebisingan - Sesi: {preset_option}",
             xaxis=dict(range=[0, img_width], showgrid=True, title="Koordinat X (px)"),
             yaxis=dict(range=[0, img_height], showgrid=True, title="Koordinat Y (px)"),
             width=1000,
