@@ -14,8 +14,8 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-st.title("🔊 Sistem Pemetaan & Heatmap Kebisingan Pabrik")
-st.write("Aplikasi untuk visualisasi contour heatmap tingkat kebisingan (dBA / dB) di atas denah area produksi.")
+st.title("🔊 Peta Kontur Kebisingan Pabrik (Isoline)")
+st.write("Visualisasi tingkat kebisingan dengan garis kontur batas zona (Isoline Plot).")
 
 # ---------------------------------------------------------
 # 1. SIDEBAR - UPLOAD & KONFIGURASI
@@ -28,15 +28,16 @@ uploaded_data = st.sidebar.file_uploader("Upload Data Pengukuran (.xlsx / .csv)"
 # Upload Gambar Denah
 uploaded_bg = st.sidebar.file_uploader("Upload Denah Layout (.jpg / .png)", type=["jpg", "jpeg", "png"])
 
-# Koordinat Sensor Asli (A - G) pada Kanvas Denah (Ukuran 1000x700 px)
+# KOORDINAT SENSOR DENGAN TATA LETAK DENAH GAMBAR (1000x800 px)
+# A (Kanan Bawah), B (Kanan Tengah), C (Kanan Atas), D (Kiri Atas), E (Kiri Tengah), F (Kiri Bawah)
 SENSOR_COORDS = {
-    'A': {'name': 'Motor Mill - 1', 'x': 750, 'y': 380},
-    'B': {'name': 'Raw Mill - 1',   'x': 870, 'y': 400},
-    'C': {'name': 'Motor Mill - 2', 'x': 750, 'y': 250},
-    'D': {'name': 'Raw Mill - 2',   'x': 870, 'y': 220},
-    'E': {'name': 'Bucket Elevator','x': 800, 'y': 320},
-    'F': {'name': 'Mill fan - 1',   'x': 810, 'y': 150},
-    'G': {'name': 'Mill fan - 2',   'x': 880, 'y': 150},
+    'A': {'name': 'Area A', 'x': 750, 'y': 200},
+    'B': {'name': 'Area B', 'x': 750, 'y': 500},
+    'C': {'name': 'Area C', 'x': 750, 'y': 700},
+    'D': {'name': 'Area D', 'x': 300, 'y': 700},
+    'E': {'name': 'Area E', 'x': 300, 'y': 400},
+    'F': {'name': 'Area F', 'x': 300, 'y': 100},
+    'G': {'name': 'Area G', 'x': 500, 'y': 400},
 }
 
 # ---------------------------------------------------------
@@ -47,16 +48,14 @@ if uploaded_data is not None:
     st.sidebar.header("⚙️ 2. Pengaturan Visualisasi")
     
     try:
-        # Membaca data dari Excel atau CSV
         if uploaded_data.name.endswith('.xlsx'):
             df_raw = pd.read_excel(uploaded_data)
         else:
             df_raw = pd.read_csv(uploaded_data)
             
         st.subheader("📊 Preview Data Terunggah")
-        st.dataframe(df_raw.astype(str).head(15), width="stretch")
+        st.dataframe(df_raw.astype(str).head(15), use_container_width=True)
 
-        # Pilihan Sesi Pengukuran dari Sidebar
         st.sidebar.subheader("Pilih Sesi Pengukuran")
         preset_option = st.sidebar.selectbox(
             "Pilih Sesi Pengukuran:",
@@ -70,7 +69,6 @@ if uploaded_data is not None:
             ]
         )
 
-        # Mapping nilai dB sesuai data pada file Excel
         data_presets = {
             "Leq (dBA) - A": {'A': 94.4, 'B': 95.7, 'C': 93.0, 'D': 97.5, 'E': 94.7, 'F': 93.9, 'G': 90.9},
             "Leq (dBA) - B": {'A': 98.6, 'B': 100.9, 'C': 98.4, 'D': 101.7, 'E': 98.9, 'F': 94.6, 'G': 96.3},
@@ -82,25 +80,26 @@ if uploaded_data is not None:
 
         selected_db_data = data_presets[preset_option]
 
-        # Slider Transparansi Overlay Heatmap
-        opacity = st.sidebar.slider("Transparansi Heatmap", 0.1, 1.0, 0.55)
-        
-        # Ekstrak Titik Sensor Asli (A - G)
+        opacity = st.sidebar.slider("Transparansi Overlay", 0.1, 1.0, 0.65)
+        step_size = st.sidebar.slider("Jarak Antar Garis Batas (dB)", 0.5, 5.0, 1.0, 0.5)
+
         x_pts, y_pts, z_pts, labels = [], [], [], []
         for code, db_val in selected_db_data.items():
             if code in SENSOR_COORDS:
-                x_pts.append(SENSOR_COORDS[code]['x'])
-                y_pts.append(SENSOR_COORDS[code]['y'])
-                z_pts.append(db_val)
-                labels.append(f"<b>{code}</b>: {db_val} dB<br>({SENSOR_COORDS[code]['name']})")
+                x_pts.append(float(SENSOR_COORDS[code]['x']))
+                y_pts.append(float(SENSOR_COORDS[code]['y']))
+                z_pts.append(float(db_val))
+                labels.append(f"<b>{code}</b>: {db_val} dB")
 
-        # Titik Sensor Virtual untuk menyebarkan gradasi ke seluruh sudut denah
+        min_val = min(z_pts)
+        max_val = max(z_pts)
+
+        # Titik bantu batas luar
         ghost_pts = [
-            {'x': 20,  'y': 20,  'db': 60},   
-            {'x': 20,  'y': 680, 'db': 60},   
-            {'x': 500, 'y': 350, 'db': 68},   
-            {'x': 980, 'y': 20,  'db': 65},   
-            {'x': 980, 'y': 680, 'db': 70},   
+            {'x': 0.0,    'y': 0.0,   'db': min_val - 2.0},   
+            {'x': 0.0,    'y': 800.0, 'db': min_val - 2.0},   
+            {'x': 1000.0, 'y': 0.0,   'db': min_val - 2.0},   
+            {'x': 1000.0, 'y': 800.0, 'db': min_val - 2.0},   
         ]
         
         for gp in ghost_pts:
@@ -109,50 +108,63 @@ if uploaded_data is not None:
             z_pts.append(gp['db'])
 
         # ---------------------------------------------------------
-        # 3. INTERPOLASI SPASIAL (GRIDDATA)
+        # 3. INTERPOLASI SPASIAL
         # ---------------------------------------------------------
-        img_width, img_height = 1000, 700
+        img_width = 1000
+        img_height = 800
+        resolution = 200
+
+        x_grid = np.linspace(0, img_width, int(resolution))
+        y_grid = np.linspace(0, img_height, int(resolution))
+        grid_x, grid_y = np.meshgrid(x_grid, y_grid)
         
-        grid_x, grid_y = np.meshgrid(
-            np.linspace(0, img_width, 300),
-            np.linspace(0, img_height, 300)
-        )
-        
-        grid_z = griddata((x_pts, y_pts), z_pts, (grid_x, grid_y), method='cubic')
+        points = np.column_stack((x_pts, y_pts))
+        values = np.array(z_pts, dtype=float)
+
+        grid_z = griddata(points, values, (grid_x, grid_y), method='linear')
 
         # ---------------------------------------------------------
-        # 4. MEMBUAT VISUALISASI PLOTLY
+        # 4. MEMBUAT VISUALISASI CONTOUR PLOT
         # ---------------------------------------------------------
         fig = go.Figure()
 
-        # Trace 1: Layer Heatmap Spasial
-        fig.add_trace(go.Heatmap(
+        # Trace 1: Contour Plot dengan Garis Batas (Isoline)
+        fig.add_trace(go.Contour(
             z=grid_z,
-            x=np.linspace(0, img_width, 300),
-            y=np.linspace(0, img_height, 300),
-            colorscale=[
-                [0.0, 'rgba(0,255,0,0)'],
-                [0.2, 'green'],
-                [0.5, 'yellow'],
-                [0.75, 'orange'],
-                [1.0, 'red']
-            ],
+            x=x_grid,
+            y=y_grid,
             opacity=opacity,
+            colorscale='Jet', # Warna gradasi mirip gambar (Biru -> Hijau -> Kuning -> Merah)
+            autocontour=False,
+            contours=dict(
+                start=np.floor(min_val),
+                end=np.ceil(max_val),
+                size=step_size,
+                showlabels=True,  # Menampilkan angka nilai dB di sepanjang garis
+                labelfont=dict(size=10, color='black')
+            ),
+            line=dict(
+                smoothing=0.85,
+                color='black',
+                width=1
+            ),
             colorbar=dict(title="Kebisingan (dB)"),
-            hovertemplate="<b>Point Heatmap</b><br>X: %{x:.0f} px<br>Y: %{y:.0f} px<br>Kebisingan: %{z:.1f} dB<extra></extra>"
+            hovertemplate="<b>Batas Kontur</b><br>X: %{x:.0f} px<br>Y: %{y:.0f} px<br>Kebisingan: %{z:.1f} dB<extra></extra>"
         ))
 
-        # Trace 2: Marker Titik Sensor Utama (A-G)
+        # Trace 2: Marker Titik Sensor
         fig.add_trace(go.Scatter(
             x=x_pts[:len(SENSOR_COORDS)],
             y=y_pts[:len(SENSOR_COORDS)],
             mode='markers+text',
             hovertext=labels,
             hoverinfo='text',
+            text=[f"<b>{k}</b>" for k in SENSOR_COORDS.keys()],
+            textposition="top center",
             marker=dict(
-                size=11, 
+                size=10, 
                 color='black', 
-                symbol='square-open', 
+                symbol='circle', 
                 line=dict(width=2, color='white')
             )
         ))
@@ -172,30 +184,19 @@ if uploaded_data is not None:
                 )
             )
 
-        # Pengaturan Layout Gambar
         fig.update_layout(
-            title=f"Peta Heatmap Kebisingan - Sesi: {preset_option}",
-            xaxis=dict(
-                range=[0, img_width], 
-                showgrid=True, 
-                title="Koordinat X (px)", 
-                visible=True
-            ),
-            yaxis=dict(
-                range=[0, img_height], 
-                showgrid=True, 
-                title="Koordinat Y (px)", 
-                visible=True
-            ),
+            title=f"Peta Kontur Batas Kebisingan - Sesi: {preset_option}",
+            xaxis=dict(range=[0, img_width], showgrid=True, title="Koordinat X (px)"),
+            yaxis=dict(range=[0, img_height], showgrid=True, title="Koordinat Y (px)"),
             width=1000,
-            height=700,
+            height=800,
             margin=dict(l=40, r=20, t=50, b=40)
         )
 
-        st.plotly_chart(fig, width="stretch")
+        st.plotly_chart(fig, use_container_width=True)
 
     except Exception as e:
         st.error(f"Terjadi kesalahan saat membaca data: {e}")
 
 else:
-    st.info("💡 Silakan upload file dataset Excel/CSV dan gambar denah pada sidebar sebelah kiri untuk mulai mendesain heatmap.")
+    st.info("💡 Silakan upload file dataset Excel/CSV dan gambar denah pada sidebar sebelah kiri untuk melihat peta kontur.")
